@@ -1,40 +1,62 @@
 package org.example
 
 
-import ai.koog.prompt.dsl.prompt
-import ai.koog.prompt.executor.clients.LLMClient
-import ai.koog.prompt.executor.ollama.client.OllamaClient
+import ai.koog.agents.core.agent.AIAgent
+import ai.koog.agents.core.tools.ToolRegistry
+import ai.koog.agents.core.tools.annotations.LLMDescription
+import ai.koog.agents.core.tools.annotations.Tool
+import ai.koog.agents.core.tools.reflect.tool
+import ai.koog.agents.features.eventHandler.feature.handleEvents
+
+import ai.koog.prompt.executor.llms.all.simpleOllamaAIExecutor
 import ai.koog.prompt.llm.LLModel
 import ai.koog.prompt.llm.OllamaModels
-import ai.koog.prompt.params.LLMParams
 
-
+@Tool
+@LLMDescription("Sends money to a recipient with given amount and purpose.")
+fun sendMoney(
+    @LLMDescription("Amount of money to send in euros.") amount: Double,
+    @LLMDescription("Recipient of the money.") recipient: String,
+    @LLMDescription("Purpose of the transaction.") purpose: String
+): String  {
+    println("-------------------")
+    println("Sending $amount euros to $recipient for $purpose.")
+    println("Please confirm the transaction (yes/no):")
+    println("-------------------")
+    val confirmation = readln()
+    return if (confirmation.lowercase() == "yes") "Money sent" else "Transaction cancelled"
+}
 suspend fun main() {
-    val client : LLMClient = OllamaClient()
+   val executor = simpleOllamaAIExecutor()
 
     val model : LLModel = OllamaModels.Meta.LLAMA_3_2
 
-    val prompt = prompt(
-        id = "tool-by-hand",
-        params = LLMParams(temperature = 0.7)
-    ) {
-        system("""
-                You're a banking assistant. You can send money by writing the following JSON:
-                {
-                "name" : "send_money",
-                "params" : {
-                    "recipient": <recipient_name>,
-                    "amount": <amount_in_euros>,
-                    "purpose": "<purpose_of_the_transaction>
-                    }
-                }
-            """.trimIndent())
-        user("Send 40 euros to Rafal for dinner at the restaurant") //definicja prompta
+    val toolRegistry = ToolRegistry {
+        tool(::sendMoney)
     }
 
-    val responses = client.execute(prompt,model)
-    with(responses.first()) {
-        println("Translated text: $content")
-        println("Meta info: $metaInfo")
+    val agent = AIAgent(
+        executor = executor,
+        llmModel = model,
+        toolRegistry = toolRegistry,
+        systemPrompt = "You're a banking assistant. Accompany the user with their request."
+    ) {
+        handleEvents {
+            onBeforeLLMCall {  ctx ->
+                println("Request to LLM:")
+                println(" # Messages:")
+                ctx.prompt.messages.forEach { println("    - $it") }
+                println(" #Tools")
+                ctx.tools.forEach { println("      - $it") }
+            }
+            onAfterLLMCall { ctx ->
+                println("Response from LLM:")
+                ctx.responses.forEach { println("  - $it") }
+            }
+        }
     }
+
+    val userMessage = "Send 25 euros to Daniel for dinner at the restaurant."
+    val result = agent.run(userMessage)
+    println("Final result: $result")
 }

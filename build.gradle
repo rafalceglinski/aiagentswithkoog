@@ -12,6 +12,7 @@ repositories {
 
 dependencies {
     implementation(libs.koog.agents)
+    implementation(libs.koog.features.event.handler)
     implementation(libs.koog.tools)
     implementation("ai.koog:prompt-executor-ollama-client:0.3.0")
 }
