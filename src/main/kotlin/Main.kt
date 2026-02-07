@@ -9,32 +9,41 @@ import ai.koog.prompt.llm.OllamaModels
 import ai.koog.prompt.params.LLMParams
 
 
+
 suspend fun main() {
     val client : LLMClient = OllamaClient()
 
     val model : LLModel = OllamaModels.Meta.LLAMA_3_2
 
+    val codeToReview = """
+        fun saveData(d: String) {
+            var data = d
+            println("Zapisuję: " + data)
+        }
+    """.trimIndent()
+
     val prompt = prompt(
-        id = "tool-by-hand",
-        params = LLMParams(temperature = 0.7)
+        id = "code-reviewer",
+        params = LLMParams(temperature = 0.3)
     ) {
         system("""
-                You're a banking assistant. You can send money by writing the following JSON:
-                {
-                "name" : "send_money",
-                "params" : {
-                    "recipient": <recipient_name>,
-                    "amount": <amount_in_euros>,
-                    "purpose": "<purpose_of_the_transaction>
-                    }
-                }
-            """.trimIndent())
-        user("Send 40 euros to Rafal for dinner at the restaurant") //definicja prompta
+            Jesteś ekspertem programowania w Kotlinie. 
+            Twoim zadaniem jest analiza kodu pod kątem:
+            1. Idiomatyczności (Kotlin style).
+            2. Optymalizacji.
+            3. Czytelności.
+            Zwracaj krótkie, konkretne punkty.
+        """.trimIndent())
+        user("Oto mój kod do sprawdzenia:\n\n$codeToReview")
     }
 
-    val responses = client.execute(prompt,model)
+
+    println("Wysyłanie kodu do analizy...")
+    val responses = client.execute(prompt, model)
+
     with(responses.first()) {
-        println("Translated text: $content")
-        println("Meta info: $metaInfo")
+        println("\n--- FEEDBACK AI ---")
+        println(content)
+        println("\nModel: ${metaInfo}")
     }
 }
